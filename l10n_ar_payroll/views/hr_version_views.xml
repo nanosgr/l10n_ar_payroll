@@ -2,13 +2,19 @@
 <!-- Copyright 2026 Vikingo Software
      License LGPL-3.0 or later (https://www.gnu.org/licenses/lgpl). -->
 <odoo>
-    <record id="hr_contract_view_form" model="ir.ui.view">
-        <field name="name">hr.contract.form.ar.payroll</field>
-        <field name="model">hr.contract</field>
-        <field name="inherit_id" ref="hr_contract.hr_contract_view_form" />
+    <!-- En 19.0 el contrato es la versión del empleado (hr.version): sus datos
+         se editan en la ficha del empleado, sobre la versión elegida -->
+    <record id="view_employee_form_ar_version" model="ir.ui.view">
+        <field name="name">hr.employee.form.ar.payroll.version</field>
+        <field name="model">hr.employee</field>
+        <field name="inherit_id" ref="hr.view_employee_form" />
         <field name="arch" type="xml">
-            <xpath expr="//page[@name='information']" position="after">
-                <page name="ar_payroll" string="Liquidación (AR)">
+            <xpath expr="//page[@name='payroll_information']" position="after">
+                <page
+                    name="ar_payroll_contract"
+                    string="Liquidación (AR)"
+                    groups="hr.group_hr_manager"
+                >
                     <group>
                         <group string="Convenio">
                             <field name="ar_convenio_id" />
@@ -51,9 +57,13 @@
                         </group>
                     </group>
                     <separator string="Conceptos individuales" />
+                    <p class="text-muted">
+                        Son del empleado, no de la versión del contrato: se mantienen
+                        en todas las versiones y cada uno tiene su propia vigencia.
+                    </p>
                     <field
                         name="ar_asignacion_ids"
-                        context="{'default_ambito': 'contrato'}"
+                        context="{'default_ambito': 'empleado'}"
                     >
                         <list editable="bottom">
                             <field name="ambito" column_invisible="1" />
@@ -68,6 +78,43 @@
                             <field name="descripcion" optional="hide" />
                         </list>
                     </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Plantillas de contrato: convenio y datos AFIP que se copian al empleado -->
+    <record id="hr_contract_template_form_view_ar" model="ir.ui.view">
+        <field name="name">hr.version.template.form.ar.payroll</field>
+        <field name="model">hr.version</field>
+        <field name="inherit_id" ref="hr.hr_contract_template_form_view" />
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='information']" position="after">
+                <page
+                    name="ar_payroll"
+                    string="Liquidación (AR)"
+                    groups="hr.group_hr_manager"
+                >
+                    <group>
+                        <group string="Convenio">
+                            <field name="ar_convenio_id" />
+                            <field name="ar_categoria_id" />
+                            <field name="ar_liquidacion" />
+                            <field name="ar_jornada" />
+                            <field name="ar_proporcional" />
+                        </group>
+                        <group string="Obra social / sindicato">
+                            <field name="ar_obra_social_id" />
+                            <field name="ar_sindicato_id" />
+                        </group>
+                        <group string="AFIP">
+                            <field name="ar_situacion_id" />
+                            <field name="ar_condicion_id" />
+                            <field name="ar_actividad_id" />
+                            <field name="ar_modalidad_id" />
+                            <field name="ar_zona_id" />
+                        </group>
+                    </group>
                 </page>
             </xpath>
         </field>

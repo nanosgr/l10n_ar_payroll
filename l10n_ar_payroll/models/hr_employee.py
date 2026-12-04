@@ -29,6 +29,12 @@ class HrEmployee(models.Model):
         string="Familiares",
         groups="hr.group_hr_user",
     )
+    ar_asignacion_ids = fields.One2many(
+        "ar.payroll.asignacion",
+        "employee_id",
+        string="Conceptos individuales",
+        groups="hr.group_hr_manager",
+    )
 
     @api.constrains("ar_cuil")
     def _check_ar_cuil(self):

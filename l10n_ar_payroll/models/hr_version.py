@@ -19,8 +19,29 @@ def _codigo(tipo, string, **kw):
     )
 
 
-class HrContract(models.Model):
-    _inherit = "hr.contract"
+# Campos que se copian al cargar una plantilla de contrato en el empleado
+TEMPLATE_FIELDS = [
+    "ar_convenio_id",
+    "ar_categoria_id",
+    "ar_jornada",
+    "ar_proporcional",
+    "ar_liquidacion",
+    "ar_obra_social_id",
+    "ar_sindicato_id",
+    "ar_situacion_id",
+    "ar_condicion_id",
+    "ar_actividad_id",
+    "ar_modalidad_id",
+    "ar_zona_id",
+]
+
+
+class HrVersion(models.Model):
+    """En 19.0 el contrato es una versión del empleado: estos campos se copian
+    a cada versión nueva y, por el _inherits de hr.employee, se editan desde
+    la ficha del empleado (la versión elegida en el selector de versiones)."""
+
+    _inherit = "hr.version"
 
     ar_convenio_id = fields.Many2one(
         "ar.payroll.convenio", string="Convenio", tracking=True
@@ -38,19 +59,27 @@ class HrContract(models.Model):
     ar_porcentaje = fields.Float("Porcentaje", help="PORCENTAJE_EMPLEADO")
     ar_dias = fields.Float("Días", help="DIAS_EMPLEADO (vacío: los del convenio)")
     ar_horas = fields.Float("Horas", help="HORAS_EMPLEADO (vacío: las del convenio)")
-    ar_jornada = fields.Selection(JORNADAS, string="Jornada", default="COMPLETA")
-    ar_proporcional = fields.Boolean("Liquidación proporcional")
+    ar_jornada = fields.Selection(
+        JORNADAS, string="Jornada", default="COMPLETA", tracking=True
+    )
+    ar_proporcional = fields.Boolean("Liquidación proporcional", tracking=True)
     ar_liquidacion = fields.Selection(
         [("MENSUAL", "Mensual"), ("JORNAL", "Jornal")],
         string="Modalidad de liquidación",
         default="MENSUAL",
+        tracking=True,
     )
     ar_vacaciones = fields.Float("Días de vacaciones", help="VACACIONES_EMPLEADO")
-    ar_obra_social_id = fields.Many2one("ar.payroll.obra_social", string="Obra social")
-    ar_sindicato_id = fields.Many2one("ar.payroll.sindicato", string="Sindicato")
+    ar_obra_social_id = fields.Many2one(
+        "ar.payroll.obra_social", string="Obra social", tracking=True
+    )
+    ar_sindicato_id = fields.Many2one(
+        "ar.payroll.sindicato", string="Sindicato", tracking=True
+    )
     ar_fecha_antiguedad = fields.Date(
         "Fecha de antigüedad",
         help="Vacía: fecha de inicio del primer contrato del empleado.",
+        tracking=True,
     )
     ar_antiguedad_adicional = fields.Integer(
         "Años de antigüedad reconocidos", help="Se suman a la antigüedad calculada."
@@ -68,9 +97,6 @@ class HrContract(models.Model):
     ar_dia_inicio_2 = fields.Integer("Día inicio 2")
     ar_situacion_revista_3_id = _codigo("situacion_revista", "Situación de revista 3")
     ar_dia_inicio_3 = fields.Integer("Día inicio 3")
-    ar_asignacion_ids = fields.One2many(
-        "ar.payroll.asignacion", "contract_id", string="Conceptos individuales"
-    )
 
     @api.onchange("ar_convenio_id")
     def _onchange_ar_convenio_id(self):
@@ -85,10 +111,15 @@ class HrContract(models.Model):
             if conv.liquidacion:
                 self.ar_liquidacion = conv.liquidacion
 
-    @api.onchange("ar_categoria_id", "date_start")
+    @api.onchange("ar_categoria_id", "date_version")
     def _onchange_ar_categoria_id(self):
         cat = self.ar_categoria_id
         if cat:
-            sueldo = cat._escala_vigente(self.date_start or fields.Date.today())[0]
+            sueldo = cat._escala_vigente(self.date_version or fields.Date.today())[0]
             if sueldo:
                 self.wage = sueldo
+
+    @api.model
+    def _get_whitelist_fields_from_template(self):
+        whitelist = super()._get_whitelist_fields_from_template()
+        return whitelist + [f for f in TEMPLATE_FIELDS if f not in whitelist]

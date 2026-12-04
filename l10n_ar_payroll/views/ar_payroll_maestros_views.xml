@@ -229,9 +229,9 @@
                     required="ambito == 'estructura'"
                 />
                 <field
-                    name="contract_id"
-                    invisible="ambito != 'contrato'"
-                    required="ambito == 'contrato'"
+                    name="employee_id"
+                    invisible="ambito != 'empleado'"
+                    required="ambito == 'empleado'"
                 />
                 <field name="rule_id" />
                 <field name="tipo_liquidacion" />
@@ -268,9 +268,9 @@
                     domain="[('ambito', '=', 'estructura')]"
                 />
                 <filter
-                    name="contrato"
+                    name="empleado"
                     string="Individuales"
-                    domain="[('ambito', '=', 'contrato')]"
+                    domain="[('ambito', '=', 'empleado')]"
                 />
                 <group>
                     <filter

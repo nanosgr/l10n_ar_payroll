@@ -63,7 +63,7 @@ class HrPayslip(models.Model):
                 slip.ar_numero_recibo = slip.ar_numero_recibo or 1
 
     # ------------------------------------------------------------------
-    # Selección de conceptos (general / estructura / contrato)
+    # Selección de conceptos (general / estructura / empleado)
     # ------------------------------------------------------------------
 
     def _ar_asignaciones(self):
@@ -82,8 +82,8 @@ class HrPayslip(models.Model):
                     ("ambito", "=", "estructura"),
                     ("struct_id", "in", structs.ids),
                     "&",
-                    ("ambito", "=", "contrato"),
-                    ("contract_id", "in", contracts.ids),
+                    ("ambito", "=", "empleado"),
+                    ("employee_id", "=", self.employee_id.id),
                     ("company_id", "in", [self.company_id.id, False]),
                 ]
             )
@@ -100,7 +100,7 @@ class HrPayslip(models.Model):
         filtradas = asigs.filtered(lambda a: a.ambito == "estructura").rule_id
         rules = rules.filtered(lambda r: r not in filtradas or r in aplicables.rule_id)
         rules |= aplicables.filtered(
-            lambda a: a.ambito in ("general", "contrato")
+            lambda a: a.ambito in ("general", "empleado")
         ).rule_id
         return rules.sorted(lambda r: (r.sequence, r.id))
 
@@ -108,11 +108,11 @@ class HrPayslip(models.Model):
         res = super()._ng_input_defaults(rule, contract)
         asigs = self._ar_asignaciones().filtered(
             lambda a: a.rule_id == rule
-            and (a.ambito != "contrato" or a.contract_id == contract)
+            and (a.ambito != "empleado" or a.employee_id == contract.employee_id)
             and a._aplica(self)
         )
-        # prioridad: contrato > estructura > general
-        orden = {"contrato": 0, "estructura": 1, "general": 2}
+        # prioridad: empleado > estructura > general
+        orden = {"empleado": 0, "estructura": 1, "general": 2}
         for a in asigs.sorted(lambda a: (orden[a.ambito], a.sequence)):
             if a.unidad_manual or a.importe_manual:
                 res.update(amount_qty=a.unidad_manual, amount=a.importe_manual)
@@ -197,22 +197,30 @@ class HrPayslip(models.Model):
     def _ar_fecha_antiguedad(self, contract):
         if contract.ar_fecha_antiguedad:
             return contract.ar_fecha_antiguedad
-        contratos = (
-            self.env["hr.contract"]
+        # En 19.0 cada contrato es una o más versiones (hr.version): el ingreso
+        # es el inicio de contrato más antiguo entre las versiones del empleado
+        primera = (
+            self.env["hr.version"]
             .sudo()
+            .with_context(active_test=False)
             .search(
                 [
                     ("employee_id", "=", contract.employee_id.id),
-                    ("state", "!=", "cancel"),
+                    ("contract_date_start", "!=", False),
                 ],
-                order="date_start",
+                order="contract_date_start",
                 limit=1,
             )
         )
-        return (contratos or contract).date_start
+        return primera.contract_date_start or contract.date_start
 
     def _ar_variables_contrato(self, contract):
-        """Catálogo de variables del empleado y su contrato (a ``date_to``)."""
+        """Catálogo de variables del empleado y su contrato (a ``date_to``).
+
+        En 19.0 los datos personales (domicilio, estado civil, sexo,
+        nacionalidad) son de la versión: se leen de ``contract``, la versión
+        vigente en el período, y no de la versión actual del empleado.
+        """
         self.ensure_one()
         emp = contract.employee_id.sudo()
         contract = contract.sudo()
@@ -250,20 +258,20 @@ class HrPayslip(models.Model):
             "CUIL_NUMERICO": cuil,
             "FECHA_NACIMIENTO": emp.birthday,
             "EDAD": relativedelta(ref, emp.birthday).years if emp.birthday else 0,
-            "SEXO": SEXO.get(emp.gender, ""),
-            "ESTADO_CIVIL": ESTADO_CIVIL.get(emp.marital, ""),
-            "NACIONALIDAD": emp.country_id.name or "",
+            "SEXO": SEXO.get(contract.sex, ""),
+            "ESTADO_CIVIL": ESTADO_CIVIL.get(contract.marital, ""),
+            "NACIONALIDAD": contract.country_id.name or "",
             "DIRECCION": " ".join(
-                p for p in (emp.private_street, emp.private_street2) if p
+                p for p in (contract.private_street, contract.private_street2) if p
             ),
-            "LOCALIDAD": emp.private_city or "",
-            "CODIGO_POSTAL": emp.private_zip or "",
-            "PROVINCIA": emp.private_state_id.name or "",
-            "CBU": emp.bank_account_id.acc_number or "",
+            "LOCALIDAD": contract.private_city or "",
+            "CODIGO_POSTAL": contract.private_zip or "",
+            "PROVINCIA": contract.private_state_id.name or "",
+            "CBU": emp.primary_bank_account_id.acc_number or "",
             "ORDEN_EMPLEADO": emp.id,
             # contrato / antigüedad
             "FECHA_INGRESO": inicio,
-            "FECHA_EGRESO": contract.date_end,
+            "FECHA_EGRESO": contract.contract_date_end,
             "ANTIGUEDAD": anios,
             "ANTIGÜEDAD": anios,
             "ANTIGUEDAD_MES": meses_resto,

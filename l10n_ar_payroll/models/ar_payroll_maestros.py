@@ -27,9 +27,9 @@ class ArPayrollCodigo(models.Model):
     sequence = fields.Integer(default=10)
     active = fields.Boolean(default=True)
 
-    _sql_constraints = [
-        ("tipo_code_uniq", "unique(tipo, code)", "El código ya existe para ese tipo."),
-    ]
+    _tipo_code_uniq = models.Constraint(
+        "unique(tipo, code)", "El código ya existe para ese tipo."
+    )
 
     @api.depends("code", "name")
     def _compute_display_name(self):
@@ -51,7 +51,7 @@ class ArPayrollObraSocial(models.Model):
     retencion_importe = fields.Float("Retención (importe)")
     active = fields.Boolean(default=True)
 
-    _sql_constraints = [("code_uniq", "unique(code)", "El código RNOS ya existe.")]
+    _code_uniq = models.Constraint("unique(code)", "El código RNOS ya existe.")
 
     @api.depends("code", "name")
     def _compute_display_name(self):
@@ -125,13 +125,9 @@ class ArPayrollCategoria(models.Model):
     )
     active = fields.Boolean(default=True)
 
-    _sql_constraints = [
-        (
-            "code_uniq",
-            "unique(convenio_id, code)",
-            "La categoría ya existe en el convenio.",
-        ),
-    ]
+    _code_uniq = models.Constraint(
+        "unique(convenio_id, code)", "La categoría ya existe en el convenio."
+    )
 
     def _escala_vigente(self, fecha):
         """Valores (sueldo, adicional, auxiliar) vigentes a ``fecha``."""

@@ -15,10 +15,14 @@ TIPOS_LIQUIDACION = [
 
 class ArPayrollAsignacion(models.Model):
     """Asignación de un concepto: general (todos), por estructura (grupo de
-    conceptos del convenio) o por contrato (individual), con filtro por tipo
+    conceptos del convenio) o por empleado (individual), con filtro por tipo
     de liquidación, número de recibo y vigencia, y valores manuales por defecto.
 
-    - general / contrato: agregan el concepto a los recibos donde aplica.
+    En 19.0 el contrato es una versión del empleado (hr.version), que se copia
+    en cada cambio con fecha: las asignaciones individuales cuelgan del
+    empleado para no perderse entre versiones (ya tienen su propia vigencia).
+
+    - general / empleado: agregan el concepto a los recibos donde aplica.
     - estructura: si un concepto de la estructura tiene asignaciones de
       estructura, sólo se liquida cuando alguna aplica.
     """
@@ -31,17 +35,18 @@ class ArPayrollAsignacion(models.Model):
         [
             ("general", "General"),
             ("estructura", "Estructura"),
-            ("contrato", "Contrato"),
+            ("empleado", "Empleado"),
         ],
         required=True,
-        default="contrato",
+        default="empleado",
     )
     rule_id = fields.Many2one(
         "hr.salary.rule", string="Concepto", required=True, ondelete="cascade"
     )
     struct_id = fields.Many2one("hr.payroll.structure", string="Estructura")
-    contract_id = fields.Many2one("hr.contract", string="Contrato", ondelete="cascade")
-    employee_id = fields.Many2one(related="contract_id.employee_id", store=True)
+    employee_id = fields.Many2one(
+        "hr.employee", string="Empleado", ondelete="cascade", index=True
+    )
     tipo_liquidacion = fields.Selection(
         TIPOS_LIQUIDACION, string="Tipo de liquidación", help="Vacío: todos"
     )
@@ -56,21 +61,18 @@ class ArPayrollAsignacion(models.Model):
         "res.company", string="Compañía", default=lambda self: self.env.company
     )
 
-    _sql_constraints = [
-        (
-            "ambito_check",
-            "CHECK((ambito != 'estructura' OR struct_id IS NOT NULL) "
-            "AND (ambito != 'contrato' OR contract_id IS NOT NULL))",
-            "Indique la estructura o el contrato según el ámbito.",
-        ),
-    ]
+    _ambito_check = models.Constraint(
+        "CHECK((ambito != 'estructura' OR struct_id IS NOT NULL) "
+        "AND (ambito != 'empleado' OR employee_id IS NOT NULL))",
+        "Indique la estructura o el empleado según el ámbito.",
+    )
 
     @api.onchange("ambito")
     def _onchange_ambito(self):
         if self.ambito != "estructura":
             self.struct_id = False
-        if self.ambito != "contrato":
-            self.contract_id = False
+        if self.ambito != "empleado":
+            self.employee_id = False
 
     def _aplica(self, payslip):
         """True si la asignación corresponde al recibo (tipo, número y

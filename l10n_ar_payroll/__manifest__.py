@@ -4,12 +4,12 @@
     "name": "Argentina - Liquidación de sueldos",
     "summary": "Convenios, escalas, datos AFIP, familiares y asignación de "
     "conceptos para liquidar sueldos argentinos con fórmulas NG",
-    "version": "18.0.1.0.0",
+    "version": "19.0.1.0.0",
     "category": "Payroll Localization",
     "author": "Vikingo Software",
     "website": "https://vikingosoftware.com",
     "license": "LGPL-3",
-    "depends": ["payroll_ng_formula", "hr_contract", "l10n_ar"],
+    "depends": ["payroll_ng_formula", "l10n_ar"],
     "external_dependencies": {"python": ["python-stdnum"]},
     "data": [
         "security/ir.model.access.csv",
@@ -19,7 +19,7 @@
         "data/hr_salary_rule_tag_data.xml",
         "views/ar_payroll_maestros_views.xml",
         "views/hr_employee_views.xml",
-        "views/hr_contract_views.xml",
+        "views/hr_version_views.xml",
         "views/hr_payslip_views.xml",
         "views/res_company_views.xml",
     ],

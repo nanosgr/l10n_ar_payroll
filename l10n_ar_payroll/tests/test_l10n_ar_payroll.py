@@ -151,14 +151,16 @@ class TestL10nArPayroll(TransactionCase):
                 },
             ]
         )
-        cls.contract = env["hr.contract"].create(
+        # En 19.0 el contrato es la versión (hr.version) que se crea con el
+        # empleado: se completa esa en lugar de crear otra
+        cls.contract = cls.employee.version_id
+        cls.contract.write(
             {
                 "name": "Contrato AR",
-                "employee_id": cls.employee.id,
                 "wage": 500000,
-                "date_start": date(2021, 3, 15),
+                "date_version": date(2021, 3, 15),
+                "contract_date_start": date(2021, 3, 15),
                 "struct_id": cls.struct.id,
-                "state": "open",
                 "ar_convenio_id": cls.convenio.id,
                 "ar_categoria_id": cls.categoria.id,
                 "ar_sindicato_id": cls.sindicato.id,
@@ -211,8 +213,8 @@ class TestL10nArPayroll(TransactionCase):
     def test_asignacion_individual_con_valor_por_defecto(self):
         self.env["ar.payroll.asignacion"].create(
             {
-                "ambito": "contrato",
-                "contract_id": self.contract.id,
+                "ambito": "empleado",
+                "employee_id": self.employee.id,
                 "rule_id": self.r_bono.id,
                 "importe_manual": 1234.5,
                 "date_from": date(2026, 6, 1),
@@ -275,3 +277,56 @@ class TestL10nArPayroll(TransactionCase):
 
     def test_apellido_nombres(self):
         self.assertEqual(self.employee._ar_apellido_nombres(), ("Pérez", "Juan"))
+
+    def test_asignacion_individual_sobrevive_a_nueva_version(self):
+        """Los conceptos individuales son del empleado: un cambio de sueldo con
+        fecha (versión nueva) no los pierde."""
+        self.env["ar.payroll.asignacion"].create(
+            {
+                "ambito": "empleado",
+                "employee_id": self.employee.id,
+                "rule_id": self.r_bono.id,
+                "importe_manual": 777,
+            }
+        )
+        nueva = self.employee.create_version(
+            {"date_version": date(2026, 6, 1), "wage": 600000}
+        )
+        self.assertNotEqual(nueva, self.contract)
+        self.assertEqual(nueva.ar_convenio_id, self.convenio)
+        slip = self._payslip(
+            date(2026, 6, 1), date(2026, 6, 30), contract_id=nueva.id
+        )
+        slip.compute_sheet()
+        self.assertAlmostEqual(self._lines(slip)["AR60"].total, 777)
+
+    def test_antiguedad_desde_el_primer_contrato(self):
+        """Sin fecha de antigüedad, el ingreso es el inicio de contrato más
+        antiguo entre las versiones, aunque haya versiones posteriores."""
+        nueva = self.employee.create_version({"date_version": date(2025, 1, 1)})
+        self.assertEqual(nueva.date_start, date(2025, 1, 1))
+        slip = self._payslip(
+            date(2026, 6, 1), date(2026, 6, 30), contract_id=nueva.id
+        )
+        variables = slip._ar_variables_contrato(nueva)
+        self.assertEqual(variables["FECHA_INGRESO"], date(2021, 3, 15))
+        self.assertEqual(variables["ANTIGUEDAD"], 5)
+
+    def test_datos_personales_de_la_version(self):
+        """Domicilio, estado civil y sexo se leen de la versión del período."""
+        self.contract.write(
+            {
+                "private_city": "Córdoba",
+                "marital": "married",
+                "sex": "male",
+                "contract_date_end": date(2030, 12, 31),
+            }
+        )
+        nueva = self.employee.create_version({"date_version": date(2026, 7, 1)})
+        nueva.private_city = "Rosario"
+        slip = self._payslip(date(2026, 6, 1), date(2026, 6, 30))
+        variables = slip._ar_variables_contrato(self.contract)
+        self.assertEqual(variables["LOCALIDAD"], "Córdoba")
+        self.assertEqual(variables["ESTADO_CIVIL"], "CASADO")
+        self.assertEqual(variables["SEXO"], "M")
+        self.assertEqual(variables["FECHA_EGRESO"], date(2030, 12, 31))
